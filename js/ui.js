@@ -219,8 +219,9 @@ function trashCard(o) {
       </div>
     </div>
     <div class="oc-status-row" style="display:flex;justify-content:space-between;align-items:center;">
-      <span style="font-size:11px;color:var(--muted);">${dDayStr}</span>
+      <span style="font-size:11px;color:var(--muted);">${dDayStr}${_isStatsRecord(o) ? ` · <b style="color:${o.statsExcluded ? '#6b7280' : '#b45309'};">${o.statsExcluded ? '통계 제외됨' : '통계 반영 중'}</b>` : ''}</span>
       <div style="display:flex;gap:6px;">
+        ${_isStatsRecord(o) ? `<button class="btn btn-sm" onclick="event.stopPropagation();toggleStatsExcluded('${o.id}')">${o.statsExcluded ? '📊 다시 반영' : '📊 통계 제외'}</button>` : ''}
         <button class="btn btn-sm" onclick="event.stopPropagation();restoreOrder('${o.id}')">↩️ 복원</button>
         <button class="btn btn-d btn-sm" onclick="event.stopPropagation();permanentlyDeleteOrder('${o.id}')">완전삭제</button>
       </div>
@@ -1274,7 +1275,7 @@ function renderDeliveryStatus() {
               const amtCol = isAnyReturn ? '#dc2626' : (o.deliveryStatus === 'partial' ? '#b45309' : 'var(--success)');
               const isChecked = _dblSet.has(o.id);
               const isDel = !_isLive(o);  // v3.3.78: 삭제된 건(통계에만 반영) — 열기·체크 비활성
-              const _openAct = isDel ? "toast('🗑️ 삭제된 건입니다 (통계·합계에만 반영)')" : `openModal('${o.id}')`;
+              const _openAct = isDel ? `confirmExcludeFromStats('${o.id}')` : `openModal('${o.id}')`;   // v3.3.97: 삭제된 건을 탭하면 집계 제외 여부를 묻는다
               // v3.3.33: 부분납품이 여러 날짜에 걸쳐 있으면(이력 2건 이상) 이 카드가
               // "그 날 배송된 몫"만 보여준다는 걸 알 수 있게 표시
               const isSplitRecord = Array.isArray(o.deliveryEvents) && o.deliveryEvents.length > 1;
@@ -1297,6 +1298,7 @@ function renderDeliveryStatus() {
               <td style="padding:2px 14px 10px 36px;">
                 <div style="min-width:0;">
                     <div style="font-size:10px;color:var(--muted);">${escapeHtml(o.docNo)}</div>
+                    ${isDel ? '<div style="font-size:10px;font-weight:700;color:#b45309;margin-top:2px;">👆 탭하면 통계·합계에서 제외</div>' : ''}
                     ${manualDeliveryNote(o.deliveryNote) ? `<div style="font-size:10px;font-weight:700;color:#dc2626;margin-top:3px;">📝 ${escapeHtml(manualDeliveryNote(o.deliveryNote).length > 22 ? manualDeliveryNote(o.deliveryNote).slice(0,22)+'…' : manualDeliveryNote(o.deliveryNote))}</div>` : ''}
                     ${(o.items||[]).map(item => {
                       const boxStr = formatItemBoxStr(item);

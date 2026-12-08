@@ -479,17 +479,24 @@ function delOrder(id) {
   try {
     if (!confirm(`삭제하시겠습니까?\n(휴지통으로 이동 · ${TRASH_RETENTION_DAYS}일 후 자동으로 완전삭제됩니다)`)) return;
     const target = orders.find(o => o.id === id);
+    // v3.3.97: 납품/반품 기록은 삭제해도 납품현황·통계·합계에 남는 것이 기본(v3.3.77)이라, 잘못 올린 건을
+    // 지웠는데 집계에 그대로 남는 문제가 있었다. 삭제 시점에 집계 제외 여부를 고를 수 있게 한다(휴지통 완전삭제 때와 같은 방식).
+    const _isRec  = _isStatsRecord(target);
+    const _excl   = _isRec && confirm('이 건은 납품/반품 기록으로 납품현황·통계·합계에 집계되고 있습니다.\n\n잘못 올린 중복·오류 건이라 집계에서도 빼려면 [확인],\n삭제해도 기록은 남기려면 [취소]를 누르세요.');
     orders = orders.filter(o => o.id !== id);
     save();
     if (target) {
       target.deletedAt = new Date().toISOString();
+      if (_excl) target.statsExcluded = true;
       deletedOrders.push(target);
       saveTrash();
     }
     // v3.3.53: 더블체크/반품확인 표시는 여기서 정리하지 않음 — 휴지통에서 복원하면
     // 그대로 되살아나야 하므로, 실제 영구삭제(보관기간 만료·수동 완전삭제) 시점에만 정리한다.
     renderAll();
-    toast(`🗑️ 휴지통으로 이동했습니다 (${TRASH_RETENTION_DAYS}일 후 자동삭제)`);
+    toast(_excl ? `🗑️ 삭제했고 통계·합계에서도 제외했습니다`
+        : _isRec ? `🗑️ 휴지통으로 이동 — 납품·반품 기록은 통계·합계에 남습니다 (빼려면 납품현황의 🗑️삭제됨 행을 탭)`
+        : `🗑️ 휴지통으로 이동했습니다 (${TRASH_RETENTION_DAYS}일 후 자동삭제)`);
   } catch (err) {
     console.error('[delOrder] 오류:', err);
     toast('⚠️ 삭제 중 오류가 발생했습니다.');
@@ -503,6 +510,7 @@ function restoreOrder(id) {
     if (idx === -1) return;
     const [target] = deletedOrders.splice(idx, 1);
     delete target.deletedAt;
+    delete target.statsExcluded;   // v3.3.97: 복원하면 다시 정상 집계
     orders.push(target);
     save();
     saveTrash();
@@ -514,15 +522,40 @@ function restoreOrder(id) {
   }
 }
 
+// ── v3.3.97: 삭제된 납품/반품 건의 통계·합계 반영 여부 ──
+// 납품현황의 🗑️삭제됨 행을 탭하면 여기로 온다 (그동안은 안내 토스트만 뜨고 뺄 방법이 없었음)
+function confirmExcludeFromStats(id) {
+  const inTrash = deletedOrders.some(o => o.id === id);
+  const msg = '삭제된 이 건을 납품현황·통계·합계에서도 제외할까요?\n\n' + (inTrash
+    ? '(휴지통에서 복원하면 다시 집계됩니다)'
+    : '(휴지통 보관기간이 지나 복원할 수 없는 기록이라 되돌릴 수 없습니다)');
+  if (!confirm(msg)) return;
+  if (!setStatsExcluded(id, true)) { toast('⚠️ 해당 기록을 찾지 못했습니다.'); return; }
+  renderAll();
+  toast('📊 통계·합계에서 제외했습니다');
+}
+// 휴지통 카드의 [통계 제외/다시 반영] 버튼
+function toggleStatsExcluded(id) {
+  const t = deletedOrders.find(o => o.id === id);
+  if (!t) return;
+  const next = !t.statsExcluded;
+  setStatsExcluded(id, next);
+  renderAll();
+  toast(next ? '📊 통계·합계에서 제외했습니다' : '📊 통계·합계에 다시 반영합니다');
+}
+
 // ── 휴지통: 수동 완전삭제 (v3.3.53) ──
 function permanentlyDeleteOrder(id) {
   try {
     if (!confirm('완전히 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.')) return;
     const _t = deletedOrders.find(o => o.id === id);
     // v3.3.77: 기본은 통계에 계속 반영. 잘못 올린 중복·오류 건만 [확인]으로 통계에서도 제외
-    const _excl = _t ? confirm('통계에는 이 건이 계속 반영됩니다.\n잘못 올린 중복·오류 건이라 통계에서도 빼려면 [확인],\n통계에 남기려면 [취소]를 누르세요.') : false;
+    // v3.3.97: 이미 '통계 제외'로 표시된 건은 다시 묻지 않음. 미납품·취소 건은 원래 집계 대상이 아니라 묻지 않음
+    const _excl = _t ? (_t.statsExcluded ? true : (_isStatsRecord(_t) ? confirm('통계에는 이 건이 계속 반영됩니다.\n잘못 올린 중복·오류 건이라 통계에서도 빼려면 [확인],\n통계에 남기려면 [취소]를 누르세요.') : true)) : false;
     deletedOrders = deletedOrders.filter(o => o.id !== id);
-    if (_t && !_excl) { _archiveForStats(_t); saveArchive(); }
+    if (_t && !_excl) { _archiveForStats(_t); }
+    if (_excl) { statsArchive = statsArchive.filter(x => x.id !== id); }   // 같은 id의 예전 보관 사본이 남아 집계되지 않도록
+    if (_t) saveArchive();
     saveTrash();
     _pruneOrderChecks(id); // 영구삭제 시점에 더블체크/반품확인 표시 정리
     renderAll();

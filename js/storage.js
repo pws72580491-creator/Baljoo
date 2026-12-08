@@ -32,9 +32,25 @@ function _statsOrders() {
   const ids = new Set(orders.map(o => o.id));
   const out = orders.slice();
   [deletedOrders, statsArchive].forEach(list => list.forEach(o => {
-    if (!ids.has(o.id) && _STATS_DONE.includes(o.deliveryStatus)) { ids.add(o.id); out.push(o); }
+    if (ids.has(o.id)) return;
+    // v3.3.97: '통계에서 제외'로 표시된 삭제 건은 집계하지 않는다. id도 막아 두어, 같은 id의 다른 사본
+    // (휴지통↔보관함 이력)이 대신 집계되는 일이 없게 한다.
+    if (o.statsExcluded) { ids.add(o.id); return; }
+    if (_STATS_DONE.includes(o.deliveryStatus)) { ids.add(o.id); out.push(o); }
   }));
   return out;
+}
+// v3.3.97: 삭제된 납품/반품 건의 통계·납품현황·합계 반영 여부 설정 (휴지통·보관함의 같은 id 사본 모두에 적용)
+function _isStatsRecord(o) { return !!o && _STATS_DONE.includes(o.deliveryStatus); }
+function setStatsExcluded(id, excluded) {
+  let n = 0;
+  [deletedOrders, statsArchive].forEach(list => list.forEach(o => {
+    if (o.id !== id) return;
+    if (excluded) o.statsExcluded = true; else delete o.statsExcluded;
+    n++;
+  }));
+  if (n) { saveArchive(); saveTrash(); }
+  return n;
 }
 function _isLive(o) { return !!o && orders.some(x => x.id === o.id); }
 
@@ -230,7 +246,7 @@ function load() {
       if (expired.length) {
         // 영구삭제 시점에만 더블체크/반품확인 표시 정리 (휴지통에 있는 동안은 복원 시
         // 그대로 되살아나야 하므로 건드리지 않음)
-        expired.forEach(o => { _archiveForStats(o); if (typeof _pruneOrderChecks === 'function') _pruneOrderChecks(o.id); });
+        expired.forEach(o => { if (!o.statsExcluded) _archiveForStats(o); if (typeof _pruneOrderChecks === 'function') _pruneOrderChecks(o.id); });
         saveArchive();  // v3.3.77: 휴지통 만료분은 통계용으로 보존
         deletedOrders = deletedOrders.filter(o => !isExpired(o));
         _loadInProgress = true;

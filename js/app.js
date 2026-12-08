@@ -466,12 +466,17 @@ function bulkDeleteSelected() {
   const cnt = bulkSelected.size;
   if (!confirm(`선택한 ${cnt}건을 삭제하시겠습니까?\n(휴지통으로 이동 · ${TRASH_RETENTION_DAYS}일 후 자동으로 완전삭제됩니다)`)) return;
 
+  // v3.3.97: 납품/반품 기록이 섞여 있으면 집계에서도 뺄지 한 번만 묻는다(건별 확인 X)
+  const recCnt = [...bulkSelected].filter(id => _isStatsRecord(orders.find(o => o.id === id))).length;
+  const exclStats = recCnt > 0 && confirm(`선택한 건 중 ${recCnt}건이 납품/반품 기록으로 납품현황·통계·합계에 집계되고 있습니다.\n\n잘못 올린 중복·오류 건이라 집계에서도 빼려면 [확인],\n삭제해도 기록은 남기려면 [취소]를 누르세요.`);
+
   let movedCnt = 0;
   bulkSelected.forEach(id => {
     const idx = orders.findIndex(o => o.id === id);
     if (idx === -1) return;
     const [target] = orders.splice(idx, 1);
     target.deletedAt = new Date().toISOString();
+    if (exclStats && _isStatsRecord(target)) target.statsExcluded = true;
     deletedOrders.push(target);
     movedCnt++;
   });
