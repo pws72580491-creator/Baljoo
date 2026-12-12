@@ -227,12 +227,12 @@ function _boxRatioWarning(item) {
                       || unitNorm === 'ea' || unitNorm === 'each' || unitNorm === 'piece' || unitNorm === 'pieces';
   const isDozLikeUnit = unitNorm.startsWith('doz') || unitNorm === 'dozen';
 
-  const mPcs = isEaLikeUnit  ? String(item.desc).match(/(\d+)\s*(?:PCS|EA)[\s\/]*(?:BOX|CTN|CS|CASE)/i)   : null;
-  const mDoz = isDozLikeUnit ? String(item.desc).match(/(\d+)\s*(?:DOZ|DOZEN)[\s\/]*(?:BOX|CTN|CS|CASE)/i) : null;
+  const mPcs = isEaLikeUnit  ? String(item.desc).match(/(\d[\d,]*)\s*(?:PCS|EA)[\s\/]*(?:BOX|CTN|CS|CASE)/i)   : null;
+  const mDoz = isDozLikeUnit ? String(item.desc).match(/(\d[\d,]*)\s*(?:DOZ|DOZEN)[\s\/]*(?:BOX|CTN|CS|CASE)/i) : null;
   const m = mPcs || mDoz;
   if (!m) return null;
 
-  const parsed   = Number(m[1]);
+  const parsed   = Number(String(m[1]).replace(/,/g, ''));
   const standard = getBoxDivisor(mPcs ? 'pcs' : 'doz'); // 360 or 30
   if (!parsed || !standard) return null;
 

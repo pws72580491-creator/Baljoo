@@ -140,14 +140,21 @@ function classifyDeliveryUnmatched(result) {
   return { matched: [...matched, ...rescued], alreadyDelivered, unmatched: stillUnmatched };
 }
 
-// 잘린 JSON에서 matched 항목·totalCount만이라도 건져낸다 (마지막 복구 단계)
+// 잘린 JSON에서 matched 항목·unmatched·totalCount만이라도 건져낸다 (마지막 복구 단계)
 function _delSalvageJson(txt) {
   const matched = [];
   (txt.match(/\{[^{}]*"id"\s*:\s*"[^"]*"[^{}]*\}/g) || []).forEach(o => {
     try { const j = JSON.parse(o); if (j && j.id) matched.push(j); } catch (_) {}
   });
+  const unmatched = [];
+  const um = txt.match(/"unmatched"\s*:\s*\[([^\]]*)/);
+  if (um) {
+    (um[1].match(/"([^"\\]*(?:\\.[^"\\]*)*)"/g) || []).forEach(s => {
+      try { const v = JSON.parse(s); if (typeof v === 'string' && v.trim()) unmatched.push(v); } catch (_) {}
+    });
+  }
   const tc = txt.match(/"totalCount"\s*:\s*(\d+)/);
-  return { totalCount: tc ? Number(tc[1]) : undefined, matched, unmatched: [] };
+  return { totalCount: tc ? Number(tc[1]) : undefined, matched, unmatched };
 }
 
 function getDeliveryCounts(result) {
@@ -320,11 +327,11 @@ function renderDeliveryResult(result) {
   // 후보는 발주일자 오래된 순으로 정렬해 기본 선택값도 "가장 오래된 건"이 되게 한다.
   const shipCandidatesCache = {};
   function getShipCandidates(ship) {
-    const key = (ship || '').trim().toLowerCase();
+    const key = _delNameKey(ship);
     if (!key) return [];
     if (shipCandidatesCache[key]) return shipCandidatesCache[key];
     const list = orders
-      .filter(o => (o.ship || '').trim().toLowerCase() === key
+      .filter(o => _delNameKey(o.ship) === key
                 && !['delivered', 'cancelled', 'returned'].includes(o.deliveryStatus))
       .sort((a, b) => (a.date || '').localeCompare(b.date || '')); // 오래된 순
     shipCandidatesCache[key] = list;

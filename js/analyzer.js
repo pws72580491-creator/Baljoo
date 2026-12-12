@@ -391,15 +391,15 @@ function resizeImage(file, maxPx, quality) {
     img.onload = () => {
       URL.revokeObjectURL(url);
       let { width: w, height: h } = img;
-      if (w <= maxPx && h <= maxPx) {
-        // 리사이즈 불필요 → 원본 base64 그대로
+      if (w <= maxPx && h <= maxPx && file.size <= 1024 * 1024) {
+        // 리사이즈·압축 불필요 → 원본 base64 그대로
         const r = new FileReader();
         r.onload  = () => res(r.result);
         r.onerror = () => rej(new Error('read fail'));
         r.readAsDataURL(file);
         return;
       }
-      const ratio = Math.min(maxPx / w, maxPx / h);
+      const ratio = Math.min(1, maxPx / w, maxPx / h);
       w = Math.round(w * ratio);
       h = Math.round(h * ratio);
       const canvas = document.createElement('canvas');
