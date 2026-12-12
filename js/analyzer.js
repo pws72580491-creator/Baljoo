@@ -405,7 +405,11 @@ function resizeImage(file, maxPx, quality) {
       const canvas = document.createElement('canvas');
       canvas.width  = w;
       canvas.height = h;
-      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      const cx = canvas.getContext('2d');
+      // v3.3.98: JPEG는 투명을 지원하지 않아 투명 PNG가 검은 배경이 되어 검은 글씨가 안 보였다 — 흰색으로 먼저 채운다
+      cx.fillStyle = '#fff';
+      cx.fillRect(0, 0, w, h);
+      cx.drawImage(img, 0, 0, w, h);
       res(canvas.toDataURL('image/jpeg', quality));
     };
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('이미지 로드 실패')); };

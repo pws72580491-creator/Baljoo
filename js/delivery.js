@@ -21,7 +21,6 @@ function setDelProgress(p) { document.getElementById('delProgBar').style.width =
 const DELIVERY_RECENT_DAYS = 10;
 
 function _delIsPending(st) { return !['delivered', 'cancelled', 'returned'].includes(st); }
-function _delShipKey(ship) { return (ship || '').trim().toLowerCase(); }
 function _delNameKey(ship) { return (ship || '').toLowerCase().replace(/[\s\-_.,'"()\/]/g, ''); }
 function _delDaysAgoStr(n) {
   const d = new Date();
@@ -83,9 +82,9 @@ function normalizeDeliveryMatches(result) {
     let order = byId(id);
     let reason = m.reason;
     if (order.deliveryStatus === 'delivered') {
-      const key = _delShipKey(order.ship);
+      const key = _delNameKey(order.ship);   // v3.3.98: 다른 매칭 경로와 같은 기준(공백·기호 무시)
       const alt = orders
-        .filter(o => _delShipKey(o.ship) === key && _delIsPending(o.deliveryStatus) && !claimed.has(o.id))
+        .filter(o => _delNameKey(o.ship) === key && _delIsPending(o.deliveryStatus) && !claimed.has(o.id))
         .sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0];
       if (alt) {
         claimed.add(alt.id);
@@ -147,11 +146,25 @@ function _delSalvageJson(txt) {
     try { const j = JSON.parse(o); if (j && j.id) matched.push(j); } catch (_) {}
   });
   const unmatched = [];
-  const um = txt.match(/"unmatched"\s*:\s*\[([^\]]*)/);
+  // v3.3.98: 정규식으로 ']'까지 자르면 선명에 ']'가 든 경우 이후 항목이 사라지므로, 문자열 따옴표 단위로 직접 스캔한다.
+  // 배열의 닫는 ']'(문자열 밖) 또는 텍스트 끝(잘림)에서 멈추고, 닫히지 않은 마지막 문자열은 버린다.
+  const um = /"unmatched"\s*:\s*\[/.exec(txt);
   if (um) {
-    (um[1].match(/"([^"\\]*(?:\\.[^"\\]*)*)"/g) || []).forEach(s => {
-      try { const v = JSON.parse(s); if (typeof v === 'string' && v.trim()) unmatched.push(v); } catch (_) {}
-    });
+    let i = um.index + um[0].length;
+    while (i < txt.length) {
+      const ch = txt[i];
+      if (ch === ']') break;
+      if (ch !== '"') { i++; continue; }
+      let j = i + 1, closed = false;
+      while (j < txt.length) {
+        if (txt[j] === '\\') { j += 2; continue; }
+        if (txt[j] === '"') { closed = true; break; }
+        j++;
+      }
+      if (!closed) break;   // 응답이 잘려 닫히지 않은 문자열
+      try { const v = JSON.parse(txt.slice(i, j + 1)); if (typeof v === 'string' && v.trim()) unmatched.push(v); } catch (_) {}
+      i = j + 1;
+    }
   }
   const tc = txt.match(/"totalCount"\s*:\s*(\d+)/);
   return { totalCount: tc ? Number(tc[1]) : undefined, matched, unmatched };

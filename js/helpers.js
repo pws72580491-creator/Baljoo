@@ -187,12 +187,13 @@ function calcItemBoxCount(item) {
     const isDozLikeUnit = unitNorm.startsWith('doz') || unitNorm === 'dozen';
 
     // v3.3.95: "1,200EA/BOX" 같은 천단위 쉼표 표기를 200이 아닌 1200으로 읽도록 쉼표 허용
-    const mPcs = String(item.desc).match(/(\d[\d,]*)\s*(?:PCS|EA)[\s\/]*(?:BOX|CTN|CS|CASE)/i);
+    // v3.3.98: 쉼표는 3자리 그룹일 때만 천단위로 본다("3,24PCS/BOX"를 324로 오독하지 않도록)
+    const mPcs = String(item.desc).match(/(\d{1,3}(?:,\d{3})+|\d+)\s*(?:PCS|EA)[\s\/]*(?:BOX|CTN|CS|CASE)/i);
     if (mPcs && isEaLikeUnit) {
       const perBox = Number(String(mPcs[1]).replace(/,/g, ''));
       if (perBox > 0 && item.qty) return Number(item.qty) / perBox;
     }
-    const mDoz = String(item.desc).match(/(\d[\d,]*)\s*(?:DOZ|DOZEN)[\s\/]*(?:BOX|CTN|CS|CASE)/i);
+    const mDoz = String(item.desc).match(/(\d{1,3}(?:,\d{3})+|\d+)\s*(?:DOZ|DOZEN)[\s\/]*(?:BOX|CTN|CS|CASE)/i);
     if (mDoz && isDozLikeUnit) {
       const perBox = Number(String(mDoz[1]).replace(/,/g, ''));
       if (perBox > 0 && item.qty) return Number(item.qty) / perBox;
@@ -211,7 +212,7 @@ function calcItemBoxCount(item) {
 function _boxRatioWarning(item) {
   // v3.3.96: TRAY 단위인데 품목설명에 "NN TRAY/BOX"가 12가 아닌 값으로 적혀 있으면 안내(값은 고치지 않음 — 앱 기준 12TRAY=1박스)
   if (item && item.desc && _isTrayUnit(item.unit)) {
-    const mt = String(item.desc).match(/(\d[\d,]*)\s*TRAYS?[\s\/]*(?:BOX|CTN|CS|CASE)/i);
+    const mt = String(item.desc).match(/(\d{1,3}(?:,\d{3})+|\d+)\s*TRAYS?[\s\/]*(?:BOX|CTN|CS|CASE)/i);
     const n = mt ? Number(mt[1].replace(/,/g, '')) : 0;
     if (n > 0 && n !== TRAY_PER_BOX) {
       return `⚠️ 품목설명 "${mt[0]}" 인식 — 앱은 ${TRAY_PER_BOX}TRAY=1박스로 계산합니다. 원본 발주서의 박스당 TRAY 수를 확인해주세요.`;
@@ -227,8 +228,8 @@ function _boxRatioWarning(item) {
                       || unitNorm === 'ea' || unitNorm === 'each' || unitNorm === 'piece' || unitNorm === 'pieces';
   const isDozLikeUnit = unitNorm.startsWith('doz') || unitNorm === 'dozen';
 
-  const mPcs = isEaLikeUnit  ? String(item.desc).match(/(\d[\d,]*)\s*(?:PCS|EA)[\s\/]*(?:BOX|CTN|CS|CASE)/i)   : null;
-  const mDoz = isDozLikeUnit ? String(item.desc).match(/(\d[\d,]*)\s*(?:DOZ|DOZEN)[\s\/]*(?:BOX|CTN|CS|CASE)/i) : null;
+  const mPcs = isEaLikeUnit  ? String(item.desc).match(/(\d{1,3}(?:,\d{3})+|\d+)\s*(?:PCS|EA)[\s\/]*(?:BOX|CTN|CS|CASE)/i)   : null;
+  const mDoz = isDozLikeUnit ? String(item.desc).match(/(\d{1,3}(?:,\d{3})+|\d+)\s*(?:DOZ|DOZEN)[\s\/]*(?:BOX|CTN|CS|CASE)/i) : null;
   const m = mPcs || mDoz;
   if (!m) return null;
 
