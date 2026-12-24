@@ -39,9 +39,15 @@ function openModal(id) {
         ${(o.items || []).map(i => {
           const boxWarn = _boxRatioWarning(i);
           const total   = calcItemBoxCount(i);
-          const done    = calcItemDeliveredBoxes(i);
-          const progressStr = (isPartial && done > 0)
-            ? `<div style="font-size:10px;color:#b45309;font-weight:700;margin-top:2px;">🚚 ${formatBoxCount(done)} / ${formatBoxCount(total)} 배송</div>` : '';
+          // v3.3.99: 부분납품이면 품목별 미납 여부를 색으로 구분해 표시 (전량 미납=빨강, 일부 납품=주황, 완료=초록)
+          const pState = isPartial ? getPartialItemState(i, o) : 'none';
+          const progressStr = pState === 'unmet'
+            ? `<div style="font-size:10px;color:#b91c1c;font-weight:700;margin-top:2px;">🔴 미납 ${escapeHtml(formatItemRemainStr(i))}</div>`
+            : pState === 'partial'
+            ? `<div style="font-size:10px;color:#b45309;font-weight:700;margin-top:2px;">🚚 ${escapeHtml(formatItemDeliveredStr(i))} / ${escapeHtml(formatItemBoxStr(i))} 배송 · 미납 ${escapeHtml(formatItemRemainStr(i))}</div>`
+            : pState === 'done'
+            ? `<div style="font-size:10px;color:#16a34a;font-weight:700;margin-top:2px;">✓ 납품완료</div>`
+            : '';
           return `<tr>
           <td>${escapeHtml(i.desc)}</td>
           <td style="font-family:monospace;">${fmtQ(i)}</td>

@@ -339,6 +339,47 @@ function calcOrderDeliveredBoxes(order) {
   return (order.items || []).reduce((s, i) => s + calcItemDeliveredBoxes(i), 0);
 }
 
+// ══════════════════════════════════════════════════════
+// v3.3.99: 부분납품 발주 — 미납 품목 강조 표시용 헬퍼 (화면 표시 전용)
+// 박스 수 계산·집계는 기존 calcItemBoxCount / calcItemDeliveredBoxes를 그대로 쓴다.
+// ══════════════════════════════════════════════════════
+function calcItemRemainBoxes(item) {
+  return Math.max(0, calcItemBoxCount(item) - calcItemDeliveredBoxes(item));
+}
+
+// 박스 수를 품목 단위에 맞는 문자열로 표시 (pkt → 'N봉지', TRAY → 'N TRAY', 그 외 → 'N박스')
+function formatItemBoxesByUnit(item, boxes) {
+  const b = Math.max(0, Number(boxes) || 0);
+  if (b <= 0) return '';
+  const total = calcItemBoxCount(item);
+  const totalQty = Number(item.qty) || 0;
+  // pkt(10봉지=1박스)·TRAY(12TRAY=1박스)는 박스 수를 원래 단위 수량으로 되돌려 표시
+  if (total > 0 && (_isPktUnit(item.unit) || _isTrayUnit(item.unit))) {
+    const qty = Math.round((b / total) * totalQty * 100) / 100;
+    return _isPktUnit(item.unit) ? formatPktCount(qty) : formatTrayCount(qty);
+  }
+  return formatBoxCount(b);
+}
+function formatItemRemainStr(item) {
+  return formatItemBoxesByUnit(item, calcItemRemainBoxes(item));
+}
+function formatItemDeliveredStr(item) {
+  return formatItemBoxesByUnit(item, calcItemDeliveredBoxes(item));
+}
+
+// 부분납품(partial) 발주일 때만 품목별 상태를 돌려준다.
+// 'unmet' = 전량 미납(done 0) · 'partial' = 일부 납품·잔여 있음 · 'done' = 납품 완료
+// 'none' = 부분납품 발주가 아니거나 박스 수를 계산할 수 없는 품목(기존 표시 그대로)
+function getPartialItemState(item, order) {
+  if (!order || order.deliveryStatus !== 'partial') return 'none';
+  const total = calcItemBoxCount(item);
+  if (!(total > 0)) return 'none';
+  const done = calcItemDeliveredBoxes(item);
+  if (done <= 0) return 'unmet';
+  if (total - done <= 0) return 'done';
+  return 'partial';
+}
+
 // 발주총액 중 "지금까지 배송된 박스 비율만큼"의 금액 — 품목별로 계산해 합산
 // (품목마다 단가가 다를 수 있어 전체 박스 비율이 아니라 품목별 비율로 계산해야 정확함)
 function calcPartialDeliveredAmount(order) {

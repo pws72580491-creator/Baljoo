@@ -246,6 +246,28 @@ function orderCard(o, showDel, dupIdSet) {
       : (o.deliveryStatus && o.deliveryStatus !== 'pending'
           ? `<span class="oc-net">실납품: <b>${net < 0 ? '-' + fmt(-net) : fmt(net)}</b></span>`
           : '');
+  // v3.3.99: 부분납품 카드 — 미납(잔여) 품목을 카드에서도 한눈에 보이게 강조
+  const partialMissHtml = isPartialCard
+    ? (() => {
+        const chips = (o.items || []).map(it => {
+          const st = getPartialItemState(it, o);
+          if (st !== 'unmet' && st !== 'partial') return '';
+          const isUnmet = st === 'unmet';
+          const rawDesc = it.desc || '(품목명 없음)';
+          const desc = escapeHtml(rawDesc.length > 16 ? rawDesc.slice(0,16)+'…' : rawDesc);
+          const fg = isUnmet ? '#b91c1c' : '#92400e';
+          const tagText = isUnmet
+            ? `미납 ${formatItemRemainStr(it)}`
+            : `납품 ${formatItemDeliveredStr(it)} · 미납 ${formatItemRemainStr(it)}`;
+          const tagHtml = isUnmet
+            ? `<span style="font-size:9px;font-weight:700;color:#fff;background:#dc2626;border-radius:3px;padding:0 4px;white-space:nowrap;">${escapeHtml(tagText)}</span>`
+            : `<span style="font-size:9px;font-weight:700;color:#b45309;background:#fef3c7;border:1px solid #f59e0b;border-radius:3px;padding:0 4px;white-space:nowrap;">${escapeHtml(tagText)}</span>`;
+          return `<span style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:3px;max-width:100%;box-sizing:border-box;font-size:10px;font-weight:700;color:${fg};padding:2px 6px;border-radius:4px;background:${isUnmet ? '#fef2f2' : '#fffbeb'};border-left:3px solid ${isUnmet ? '#dc2626' : '#d97706'};">`
+            + `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px;">${desc}</span>${tagHtml}</span>`;
+        }).filter(Boolean).join('');
+        return chips ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${chips}</div>` : '';
+      })()
+    : '';
   const statusClass = o.deliveryStatus === 'delivered' ? 'status-delivered'
     : o.deliveryStatus === 'partial'   ? 'status-partial'
     : o.deliveryStatus === 'returned'  ? 'status-returned'
@@ -347,6 +369,7 @@ function orderCard(o, showDel, dupIdSet) {
         <span class="oc-dates">${escapeHtml(o.date)}${o.delivery ? ' → ' + escapeHtml(o.delivery) : ''}</span>
       </div>
     </div>
+    ${partialMissHtml}
     ${netStr ? `<div class="oc-status-row">${netStr}${returnChkHtml}</div>` : ''}
   </div>`;
 }
@@ -1305,9 +1328,30 @@ function renderDeliveryStatus() {
                       const rawDesc = item.desc || '';
                       const desc = escapeHtml(rawDesc.length > 18 ? rawDesc.slice(0,18)+'…' : rawDesc);
                       const qtyCol = ((item.qty||0) < 0 || isManualReturn) ? 'color:#dc2626;' : '';
-                      return `<div style="font-size:10px;color:var(--muted);margin-top:3px;display:flex;gap:4px;align-items:center;">
+                      const qtyText = `${escapeHtml(item.qty)}${escapeHtml(displayUnit(item.unit))}${boxStr ? ' · '+boxStr : ''}`;
+                      // v3.3.99: 부분납품 발주면 미납 품목을 색·배지로 강조 (전량 미납=빨강, 일부 납품=주황)
+                      const pState = getPartialItemState(item, o);
+                      if (pState === 'unmet' || pState === 'partial') {
+                        const isUnmet = pState === 'unmet';
+                        const rowBg   = isUnmet ? '#fef2f2' : '#fffbeb';
+                        const rowBdl  = isUnmet ? '#dc2626' : '#d97706';
+                        const fg      = isUnmet ? '#b91c1c' : '#92400e';
+                        // 배지도 max-width:100%로 묶어 좁은 화면에서 줄 안으로 줄바꿈되게 함(가로 넘침 방지)
+                        const badgeBase = 'display:inline-block;max-width:100%;box-sizing:border-box;font-size:9px;font-weight:700;line-height:1.25;border-radius:4px;padding:1px 5px;white-space:normal;word-break:keep-all;';
+                        const badgeHtml = isUnmet
+                          ? `<span style="${badgeBase}color:#fff;background:#dc2626;">미납 ${escapeHtml(formatItemRemainStr(item))}</span>`
+                          : `<span style="${badgeBase}color:#b45309;background:#fef3c7;border:1px solid #f59e0b;">납품 ${escapeHtml(formatItemDeliveredStr(item))} · 미납 ${escapeHtml(formatItemRemainStr(item))}</span>`;
+                        return `<div style="font-size:10px;margin-top:3px;display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center;background:${rowBg};border-left:3px solid ${rowBdl};border-radius:4px;padding:3px 6px;">
+                          <span style="color:${fg};font-weight:700;">${desc}</span>
+                          <span style="color:${fg};font-weight:700;">${qtyText}</span>
+                          ${badgeHtml}
+                        </div>`;
+                      }
+                      const doneTag = pState === 'done'
+                        ? ` <span style="font-size:9px;color:#94a3b8;white-space:nowrap;">✓완료</span>` : '';
+                      return `<div style="font-size:10px;color:var(--muted);margin-top:3px;display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center;">
                         <span style="color:var(--navy);font-weight:600;">${desc}</span>
-                        <span style="${qtyCol}">${escapeHtml(item.qty)}${escapeHtml(displayUnit(item.unit))}${boxStr ? ' · '+boxStr : ''}</span>
+                        <span style="${qtyCol}">${qtyText}</span>${doneTag}
                       </div>`;
                     }).join('')}
                 </div>
